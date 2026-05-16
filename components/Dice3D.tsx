@@ -1,7 +1,7 @@
 "use client";
 
 import { getOrientationForValue } from "@/lib/diceOrientation";
-import type { DiceValue } from "@/types/dice";
+import type { DiceTheme, DiceValue } from "@/types/dice";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
@@ -13,6 +13,7 @@ interface Dice3DProps {
   durationMs: number;
   restPosition: readonly [number, number, number];
   accent: string;
+  theme: DiceTheme;
 }
 
 type Pip = readonly [number, number];
@@ -67,6 +68,13 @@ const FACE_DEFINITIONS: Array<{
   { value: 4, normal: "left" }
 ];
 
+const THEME_COLORS: Record<DiceTheme, { body: string; pip: string }> = {
+  white: { body: "#fffdf7", pip: "#101827" },
+  red: { body: "#dc3f34", pip: "#fff7ed" },
+  blue: { body: "#2563eb", pip: "#eff6ff" },
+  black: { body: "#111827", pip: "#f8fafc" }
+};
+
 function getPipTransform(
   normal: (typeof FACE_DEFINITIONS)[number]["normal"],
   x: number,
@@ -108,10 +116,12 @@ function getPipTransform(
 
 function FacePips({
   value,
-  normal
+  normal,
+  pipColor
 }: {
   value: DiceValue;
   normal: (typeof FACE_DEFINITIONS)[number]["normal"];
+  pipColor: string;
 }) {
   return (
     <>
@@ -125,7 +135,7 @@ function FacePips({
             rotation={transform.rotation}
           >
             <circleGeometry args={[0.095, 28]} />
-            <meshStandardMaterial color="#101827" roughness={0.5} />
+            <meshStandardMaterial color={pipColor} roughness={0.5} />
           </mesh>
         );
       })}
@@ -139,7 +149,8 @@ export default function Dice3D({
   isRolling,
   durationMs,
   restPosition,
-  accent
+  accent,
+  theme
 }: Dice3DProps) {
   const groupRef = useRef<THREE.Group>(null);
   const startTimeRef = useRef(0);
@@ -150,6 +161,7 @@ export default function Dice3D({
     const [x, y, z] = getOrientationForValue(value);
     return new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z));
   }, [value]);
+  const colors = THEME_COLORS[theme];
 
   useEffect(() => {
     const group = groupRef.current;
@@ -219,14 +231,19 @@ export default function Dice3D({
     <group ref={groupRef} position={restPosition}>
       <mesh castShadow receiveShadow>
         <boxGeometry args={[1.56, 1.56, 1.56, 4, 4, 4]} />
-        <meshStandardMaterial color="#fffdf7" roughness={0.42} metalness={0.02} />
+        <meshStandardMaterial color={colors.body} roughness={0.42} metalness={0.02} />
       </mesh>
       <mesh scale={[1.006, 1.006, 1.006]}>
         <boxGeometry args={[1.565, 1.565, 1.565]} />
         <meshBasicMaterial color={accent} transparent opacity={0.1} wireframe />
       </mesh>
       {FACE_DEFINITIONS.map((face) => (
-        <FacePips key={face.normal} value={face.value} normal={face.normal} />
+        <FacePips
+          key={face.normal}
+          value={face.value}
+          normal={face.normal}
+          pipColor={colors.pip}
+        />
       ))}
     </group>
   );

@@ -8,7 +8,7 @@ import RollButton from "@/components/RollButton";
 import { rollTwoDice } from "@/lib/rng";
 import { addRoll, clearHistory, getHistory } from "@/lib/rollHistory";
 import { calculateStats } from "@/lib/stats";
-import type { DiceValue, RollRecord, RollResult } from "@/types/dice";
+import type { DiceTheme, DiceValue, RollRecord, RollResult } from "@/types/dice";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 function randomAnimationDuration(): number {
@@ -27,9 +27,9 @@ function createRollRecord(result: RollResult): RollRecord {
   };
 }
 
-function playGeneratedRollSound(): void {
+async function playGeneratedRollSound(): Promise<boolean> {
   if (typeof window === "undefined") {
-    return;
+    return false;
   }
 
   try {
@@ -38,7 +38,7 @@ function playGeneratedRollSound(): void {
       (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
 
     if (!AudioContextConstructor) {
-      return;
+      return false;
     }
 
     const audioContext = new AudioContextConstructor();
@@ -46,7 +46,12 @@ function playGeneratedRollSound(): void {
     const hitOffsets = [0, 0.055, 0.12, 0.19, 0.29];
 
     if (audioContext.state === "suspended") {
-      void audioContext.resume();
+      await audioContext.resume();
+    }
+
+    if (audioContext.state !== "running") {
+      await audioContext.close();
+      return false;
     }
 
     for (const [index, offset] of hitOffsets.entries()) {
@@ -69,13 +74,15 @@ function playGeneratedRollSound(): void {
     window.setTimeout(() => {
       void audioContext.close();
     }, 550);
+    return true;
   } catch {
     // Sound is optional; audio failures should never interrupt rolling.
+    return false;
   }
 }
 
-function playRollSound(): void {
-  playGeneratedRollSound();
+function playRollSound(): Promise<boolean> {
+  return playGeneratedRollSound();
 }
 
 export default function Home() {
@@ -84,6 +91,7 @@ export default function Home() {
   const [history, setHistory] = useState<RollRecord[]>([]);
   const [isRolling, setIsRolling] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(false);
+  const [diceTheme, setDiceTheme] = useState<DiceTheme>("white");
   const [rollId, setRollId] = useState(0);
   const [durationMs, setDurationMs] = useState(1_900);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -122,7 +130,11 @@ export default function Home() {
     setRollId((current) => current + 1);
 
     if (soundEnabled) {
-      playRollSound();
+      void playRollSound().then((played) => {
+        if (!played) {
+          setSoundEnabled(false);
+        }
+      });
     }
 
     timeoutRef.current = setTimeout(() => {
@@ -164,6 +176,7 @@ export default function Home() {
               rollId={rollId}
               isRolling={isRolling}
               durationMs={durationMs}
+              theme={diceTheme}
             />
           </section>
 
@@ -174,6 +187,8 @@ export default function Home() {
 
             <ResultPanel result={result} />
             <ControlsPanel
+              diceTheme={diceTheme}
+              onDiceThemeChange={setDiceTheme}
               soundEnabled={soundEnabled}
               onSoundEnabledChange={setSoundEnabled}
               stats={stats}

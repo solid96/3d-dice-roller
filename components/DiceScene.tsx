@@ -1,9 +1,9 @@
 "use client";
 
-import type { DiceValue } from "@/types/dice";
+import type { DiceTheme, DiceValue } from "@/types/dice";
 import { Canvas } from "@react-three/fiber";
 import { Physics, RigidBody } from "@react-three/rapier";
-import { Component, type ReactNode, Suspense } from "react";
+import { Component, type ReactNode, Suspense, useEffect, useState } from "react";
 import Dice3D from "./Dice3D";
 
 interface DiceSceneProps {
@@ -11,6 +11,7 @@ interface DiceSceneProps {
   rollId: number;
   isRolling: boolean;
   durationMs: number;
+  theme: DiceTheme;
 }
 
 class SceneErrorBoundary extends Component<
@@ -32,6 +33,23 @@ class SceneErrorBoundary extends Component<
   }
 }
 
+function canCreateWebGLContext(): boolean {
+  if (typeof document === "undefined") {
+    return false;
+  }
+
+  try {
+    const canvas = document.createElement("canvas");
+    return Boolean(
+      canvas.getContext("webgl2") ??
+        canvas.getContext("webgl") ??
+        canvas.getContext("experimental-webgl")
+    );
+  } catch {
+    return false;
+  }
+}
+
 function SceneFallback({ values, isRolling }: Pick<DiceSceneProps, "values" | "isRolling">) {
   return (
     <div className="flex h-full min-h-80 flex-col items-center justify-center gap-5 bg-slate-950 text-white">
@@ -49,7 +67,7 @@ function SceneFallback({ values, isRolling }: Pick<DiceSceneProps, "values" | "i
   );
 }
 
-function SceneContent({ values, rollId, isRolling, durationMs }: DiceSceneProps) {
+function SceneContent({ values, rollId, isRolling, durationMs, theme }: DiceSceneProps) {
   return (
     <>
       <color attach="background" args={["#dff3ee"]} />
@@ -78,6 +96,7 @@ function SceneContent({ values, rollId, isRolling, durationMs }: DiceSceneProps)
           durationMs={durationMs}
           restPosition={[-1.05, 0.78, 0]}
           accent="#ea5b42"
+          theme={theme}
         />
         <Dice3D
           value={values[1]}
@@ -86,6 +105,7 @@ function SceneContent({ values, rollId, isRolling, durationMs }: DiceSceneProps)
           durationMs={durationMs}
           restPosition={[1.05, 0.78, 0]}
           accent="#207f76"
+          theme={theme}
         />
       </Physics>
     </>
@@ -93,21 +113,30 @@ function SceneContent({ values, rollId, isRolling, durationMs }: DiceSceneProps)
 }
 
 export default function DiceScene(props: DiceSceneProps) {
+  const [canUseWebGL, setCanUseWebGL] = useState<boolean | null>(null);
   const fallback = <SceneFallback values={props.values} isRolling={props.isRolling} />;
+
+  useEffect(() => {
+    setCanUseWebGL(canCreateWebGLContext());
+  }, []);
 
   return (
     <SceneErrorBoundary fallback={fallback}>
       <div className="h-[360px] overflow-hidden rounded-lg border border-white/70 bg-slate-900 shadow-soft-xl sm:h-[460px] lg:h-[620px]">
-        <Canvas
-          shadows="percentage"
-          camera={{ position: [0, 4.1, 6.2], fov: 43 }}
-          fallback={fallback}
-          gl={{ antialias: true, alpha: false }}
-        >
-          <Suspense fallback={null}>
-            <SceneContent {...props} />
-          </Suspense>
-        </Canvas>
+        {canUseWebGL ? (
+          <Canvas
+            shadows="percentage"
+            camera={{ position: [0, 4.1, 6.2], fov: 43 }}
+            fallback={fallback}
+            gl={{ antialias: true, alpha: false }}
+          >
+            <Suspense fallback={null}>
+              <SceneContent {...props} />
+            </Suspense>
+          </Canvas>
+        ) : (
+          fallback
+        )}
       </div>
     </SceneErrorBoundary>
   );
